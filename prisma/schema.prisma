@@ -1,0 +1,214 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  name         String?
+  // Roles: CUSTOMER, ADMIN, REQUESTOR, VALIDATOR, L1_APPROVER, L2_APPROVER, MDC
+  role         String    @default("CUSTOMER")
+  customer     Customer?
+  masterRecords    CustomerMasterRecord[]   @relation("SubmittedRecords")
+  approvalActions  MasterDataApprovalStep[] @relation("ApprovalActions")
+  createdAt    DateTime  @default(now())
+}
+
+model Customer {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id])
+  status String @default("PENDING")
+
+  // Step 1: Company Profile
+  companyName    String?
+  website        String?
+  country        String?
+  address        String?
+  primaryContact String?
+  phone          String?
+  employeeCount  String?
+
+  // Step 2: Technical Requirements
+  technologyNode    String?
+  designType        String?
+  annualWaferVolume String?
+  fabProcess        String?
+  applicationArea   String?
+
+  // Step 3: Compliance & Legal
+  ndaSigned    Boolean @default(false)
+  ndaSignedAt  String?
+  exportControl String?
+  endUseApp    String?
+  htsCode      String?
+
+  // Step 4: Product Interest
+  productCategories String?
+  targetQuarter     String?
+  estimatedRevenue  String?
+  notes             String?
+
+  // Step 5: SAP General Data (KNA1)
+  sapAccountGroup    String?
+  sapSearchTerm1     String?
+  sapSearchTerm2     String?
+  sapLanguage        String?
+  sapCurrency        String?
+  sapIndustry        String?
+  sapCustomerClass   String?
+  sapTaxNumber1      String?
+  sapVatRegNumber    String?
+  sapTaxJurisdiction String?
+  sapStreet          String?
+  sapHouseNumber     String?
+  sapCity            String?
+  sapPostalCode      String?
+  sapRegion          String?
+  sapPoBox           String?
+
+  completedSteps Int       @default(0)
+  submittedAt    DateTime?
+  approvedAt     DateTime?
+  assignedFAE    String?
+  adminNotes     String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  sapCompanyCode SapCompanyCodeData?
+  sapSalesArea   SapSalesAreaData?
+}
+
+model SapCompanyCodeData {
+  id         String   @id @default(cuid())
+  customerId String   @unique
+  customer   Customer @relation(fields: [customerId], references: [id])
+
+  // KNB1 fields
+  companyCode           String
+  reconciliationAccount String?
+  sortKey               String?
+  paymentTerms          String?
+  dunningProcedure      String?
+  dunningBlock          String?
+  paymentBlock          String?
+  creditControlArea     String?
+  creditLimit           String?
+  riskCategory          String?
+  headOfficeAccount     String?
+  interestIndicator     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SapSalesAreaData {
+  id         String   @id @default(cuid())
+  customerId String   @unique
+  customer   Customer @relation(fields: [customerId], references: [id])
+
+  // KNVV fields
+  salesOrg            String
+  distributionChannel String
+  division            String
+  customerGroup       String?
+  salesDistrict       String?
+  salesOffice         String?
+  salesGroup          String?
+  currency            String?
+  paymentTerms        String?
+  incoterms1          String?
+  incoterms2          String?
+  shippingConditions  String?
+  deliveryPriority    String?
+  priceGroup          String?
+  priceList           String?
+  orderProbability    String?
+  rebate              Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CustomerMasterRecord {
+  id            String   @id @default(cuid())
+  submittedById String
+  submittedBy   User     @relation("SubmittedRecords", fields: [submittedById], references: [id])
+
+  // Status: DRAFT | PENDING_VALIDATION | PENDING_L1 | PENDING_L2 | PENDING_EXECUTION | EXECUTED | REJECTED
+  status        String   @default("DRAFT")
+  rejectionReason String?
+
+  // KNA1 – General Data
+  companyName     String
+  accountGroup    String
+  searchTerm1     String?
+  searchTerm2     String?
+  language        String?
+  currency        String?
+  industry        String?
+  customerClass   String?
+  taxNumber1      String?
+  vatRegNumber    String?
+  taxJurisdiction String?
+  street          String?
+  houseNumber     String?
+  city            String?
+  postalCode      String?
+  region          String?
+  country         String?
+  phone           String?
+  email           String?
+
+  // KNB1 – Company Code Data
+  companyCode           String?
+  reconciliationAccount String?
+  sortKey               String?
+  paymentTermsCC        String?
+  dunningProcedure      String?
+  creditControlArea     String?
+  creditLimit           String?
+  riskCategory          String?
+
+  // KNVV – Sales Area Data
+  salesOrg            String?
+  distributionChannel String?
+  division            String?
+  customerGroup       String?
+  salesAreaCurrency   String?
+  paymentTermsSA      String?
+  incoterms1          String?
+  incoterms2          String?
+  shippingConditions  String?
+  deliveryPriority    String?
+
+  submittedAt DateTime?
+  executedAt  DateTime?
+
+  approvalSteps MasterDataApprovalStep[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model MasterDataApprovalStep {
+  id       String               @id @default(cuid())
+  recordId String
+  record   CustomerMasterRecord @relation(fields: [recordId], references: [id])
+
+  // 1=Validation  2=L1 Approval  3=L2 Approval  4=Execution
+  level    Int
+  role     String  // VALIDATOR | L1_APPROVER | L2_APPROVER | MDC
+  action   String  // APPROVED | REJECTED
+  actorId  String
+  actor    User    @relation("ApprovalActions", fields: [actorId], references: [id])
+  comments String?
+
+  createdAt DateTime @default(now())
+}
